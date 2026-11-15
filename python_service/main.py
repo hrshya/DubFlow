@@ -2,6 +2,7 @@ import logging
 import json
 import uuid
 import subprocess
+import time
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -15,7 +16,12 @@ from pydantic import BaseModel
 from service.gnani.main import synthesize_audio
 from service.groq.main import transcribe_with_groq, translate_segments_with_groq
 from service.gemini.main import localize_and_condense_segments, SUPPORTED_LANGUAGES
-from utils.output_paths import OUTPUT_DIR, get_job_output_dir, get_output_url
+from utils.output_paths import (
+    OUTPUT_DIR,
+    get_job_output_dir,
+    get_output_url,
+    get_user_output_dir,
+)
 
 app = FastAPI()
 
@@ -34,6 +40,21 @@ app.mount("/outputs", StaticFiles(directory=str(OUTPUT_DIR)), name="outputs")
 # Simple in-memory status tracker
 jobs = {}
 logger = logging.getLogger(__name__)
+
+
+def persist_dub_job(job_id: str) -> None:
+    job = jobs[job_id]
+    job_path = get_job_output_dir(job["user_id"], job_id) / "job.json"
+    job_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = job_path.with_suffix(".json.tmp")
+    temporary_path.write_text(json.dumps(job), encoding="utf-8")
+    temporary_path.replace(job_path)
+
+
+def update_dub_job(job_id: str, **updates) -> None:
+    jobs[job_id].update(updates)
+    persist_dub_job(job_id)
+
 
 TargetLanguageCode = Literal[
     "hi-IN",
@@ -55,6 +76,7 @@ class DubRequest(BaseModel):
     youtube_url: str
     user_id: UUID
     target_language: TargetLanguageCode = "hi-IN"
+    title: str | None = None
 
 
 class SubtitleRequest(DubRequest):
@@ -198,7 +220,7 @@ def assemble_dubbed_audio(
 
 
 def execute_dubbing_task(job_id: str, youtube_url: str):
-    jobs[job_id]["status"] = "downloading"
+    update_dub_job(job_id, status="downloading")
 
     user_id = jobs[job_id]["user_id"]
     target_language = jobs[job_id]["target_language"]
@@ -215,11 +237,11 @@ def execute_dubbing_task(job_id: str, youtube_url: str):
         download_video(youtube_url, video_file)
 
         # 2. Download audio as WAV using yt-dlp Python API
-        jobs[job_id]["status"] = "downloading_audio"
+        update_dub_job(job_id, status="downloading_audio")
         download_audio_as_wav(youtube_url, audio_in)
 
         # 3. Transcribe source audio and preserve its timestamps.
-        jobs[job_id]["status"] = "transcribing"
+        update_dub_job(job_id, status="transcribing")
         transcription = transcribe_with_groq(
             str(audio_in),
             user_id=user_id,
@@ -239,7 +261,7 @@ def execute_dubbing_task(job_id: str, youtube_url: str):
 
         # 4. Translate the timestamped segments in one request, then adapt them
         # to fit their original timing in a second batch request.
-        jobs[job_id]["status"] = "translating"
+        update_dub_job(job_id, status="translating")
         translated_segments = translate_segments_with_groq(
             transcript_segments,
             source_language=transcription["language"],
@@ -247,7 +269,7 @@ def execute_dubbing_task(job_id: str, youtube_url: str):
             user_id=user_id,
             job_id=job_id,
         )
-        jobs[job_id]["status"] = "localizing"
+        update_dub_job(job_id, status="localizing")
         localized_segments = localize_and_condense_segments(
             translated_segments,
             lang_code=target_language,
@@ -256,7 +278,7 @@ def execute_dubbing_task(job_id: str, youtube_url: str):
         )
 
         # 5. Generate each localized line and place it at its source timestamp.
-        jobs[job_id]["status"] = "synthesizing"
+        update_dub_job(job_id, status="synthesizing")
         segment_audio_paths = []
         segments_to_assemble = []
         synthesis_language = (
@@ -277,7 +299,8 @@ def execute_dubbing_task(job_id: str, youtube_url: str):
             segments_to_assemble.append(segment)
 
         source_duration = get_media_duration(video_file)
-        jobs[job_id]["status"] = "assembling"
+        captions_file = job_dir / "localized_segments.json"
+        update_dub_job(job_id, status="assembling")
         assemble_dubbed_audio(
             segment_audio_paths,
             segments_to_assemble,
@@ -286,7 +309,7 @@ def execute_dubbing_task(job_id: str, youtube_url: str):
         )
 
         # 6. Replace the source audio track with the timestamp-aligned dub.
-        jobs[job_id]["status"] = "recompiling"
+        update_dub_job(job_id, status="recompiling")
         subprocess.run(
             [
                 "ffmpeg",
@@ -312,13 +335,17 @@ def execute_dubbing_task(job_id: str, youtube_url: str):
         if not final_file.is_file() or final_file.stat().st_size == 0:
             raise RuntimeError("FFmpeg completed without producing a dubbed video")
 
-        jobs[job_id]["status"] = "completed"
-        jobs[job_id]["output_url"] = get_output_url(final_file)
+        update_dub_job(
+            job_id,
+            status="completed",
+            output_url=get_output_url(final_file),
+            captions_url=get_output_url(captions_file),
+            duration=source_duration,
+        )
 
     except Exception as e:
         logger.exception("Dubbing job %s failed", job_id)
-        jobs[job_id]["status"] = "failed"
-        jobs[job_id]["error"] = str(e)
+        update_dub_job(job_id, status="failed", error=str(e))
 
     finally:
         # Clean up temporary raw streams
@@ -474,7 +501,11 @@ async def start_dubbing(req: DubRequest, background_tasks: BackgroundTasks):
         "error": None,
         "user_id": user_id,
         "target_language": req.target_language,
+        "title": req.title or "Dubbed video",
+        "youtube_url": req.youtube_url,
+        "created_at": time.time(),
     }
+    persist_dub_job(job_id)
 
     background_tasks.add_task(
         execute_dubbing_task, job_id, req.youtube_url
@@ -482,17 +513,92 @@ async def start_dubbing(req: DubRequest, background_tasks: BackgroundTasks):
     return {"job_id": job_id}
 
 
+@app.get("/api/dubs")
+async def list_dubs(user_id: UUID):
+    user_id_value = str(user_id)
+    user_jobs_dir = get_user_output_dir(user_id_value) / "jobs"
+    dub_jobs = []
+
+    if user_jobs_dir.is_dir():
+        for job_dir in user_jobs_dir.iterdir():
+            if not job_dir.is_dir():
+                continue
+            job_id = job_dir.name
+            job = jobs.get(job_id)
+            job_path = job_dir / "job.json"
+            if job is None and job_path.is_file():
+                try:
+                    job = json.loads(job_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    logger.exception("Could not read dubbing job record %s", job_path)
+
+            if job is not None:
+                if job.get("user_id") != user_id_value:
+                    continue
+                localized_path = job_dir / "localized_segments.json"
+                # Job records may still contain the URL for the former VTT
+                # captions file. Prefer the localized JSON next to the video.
+                captions_url = get_output_url(localized_path) if localized_path.is_file() else None
+                dub_jobs.append(
+                    {
+                        "job_id": job_id,
+                        "status": job["status"],
+                        "output_url": job.get("output_url"),
+                        "error": job.get("error"),
+                        "title": job.get("title") or "Dubbed video",
+                        "youtube_url": job.get("youtube_url") or "",
+                        "target_language": job.get("target_language") or "",
+                        "created_at": job.get("created_at"),
+                        "captions_url": captions_url,
+                        "duration": job.get("duration"),
+                    }
+                )
+                continue
+
+            # Include completed output folders created before job history was persisted.
+            legacy_output = job_dir / "dubbed_video.mp4"
+            if legacy_output.is_file():
+                dub_jobs.append(
+                    {
+                        "job_id": job_id,
+                        "status": "completed",
+                        "output_url": get_output_url(legacy_output),
+                        "error": None,
+                        "title": "Dubbed video",
+                        "youtube_url": "",
+                        "target_language": "",
+                        "created_at": legacy_output.stat().st_mtime,
+                        "captions_url": None,
+                        "duration": None,
+                    }
+                )
+
+    return sorted(
+        dub_jobs,
+        key=lambda job: job.get("created_at") or 0,
+        reverse=True,
+    )
+
+
 @app.get("/api/status/{job_id}")
 async def get_status(job_id: str, user_id: UUID):
-    if job_id not in jobs:
+    job = jobs.get(job_id)
+    if job is None:
+        job_path = get_job_output_dir(user_id, job_id) / "job.json"
+        if job_path.is_file():
+            try:
+                job = json.loads(job_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as error:
+                logger.exception("Could not read dubbing job record %s", job_path)
+                raise HTTPException(status_code=500, detail="Could not read job status") from error
+    if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    job = jobs[job_id]
     if job["user_id"] != str(user_id):
         raise HTTPException(status_code=404, detail="Job not found")
     return {
         key: value
         for key, value in job.items()
-        if key not in {"target_language", "subtitle_format"}
+        if key not in {"target_language", "subtitle_format", "youtube_url", "title", "created_at"}
     }
 
 

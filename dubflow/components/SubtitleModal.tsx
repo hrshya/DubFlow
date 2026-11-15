@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { FaYoutube } from "react-icons/fa";
+import type { SubtitleFormat } from "@/lib/backend-jobs";
 import {
   Subtitles,
   Languages,
@@ -26,14 +27,20 @@ import {
 interface SubtitleGeneratorModalProps {
   isOpen?: boolean;
   onClose?: () => void;
-  onSuccess?: (data: {
-    sourceType: "url" | "file";
-    videoId?: string;
-    fileName?: string;
-    language: string;
-    format: string;
-    title: string;
-  }) => void;
+  onSuccess?: (data: SubtitleSubmission) => void;
+}
+
+type SubtitleSubmission = {
+  language: string;
+  format: SubtitleFormat;
+  title: string;
+} & (
+  | { sourceType: "url"; videoId: string }
+  | { sourceType: "file"; file: File }
+);
+
+function isSubtitleFormat(value: string): value is SubtitleFormat {
+  return value === "SRT" || value === "VTT" || value === "TXT" || value === "JSON";
 }
 
 export const SubtitleGeneratorModal = ({
@@ -45,8 +52,8 @@ export const SubtitleGeneratorModal = ({
   const [youtubeUrl, setYoutubeUrl] = useState("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   
-  const [targetLang, setTargetLang] = useState("Hindi (HI)");
-  const [subtitleFormat, setSubtitleFormat] = useState("SRT");
+  const [targetLang, setTargetLang] = useState("hi-IN");
+  const [subtitleFormat, setSubtitleFormat] = useState<SubtitleFormat>("SRT");
   const [title, setTitle] = useState("Hindi Subtitle Generation");
   const [notes, setNotes] = useState("");
   const [folder, setFolder] = useState("Marketing Captions");
@@ -123,14 +130,16 @@ export const SubtitleGeneratorModal = ({
   const handleGenerateSubtitles = () => {
     const isValid = sourceType === "url" ? (videoId && !urlError) : !!uploadedFile;
     if (isValid) {
-      onSuccess?.({
-        sourceType,
-        videoId: videoId || undefined,
-        fileName: uploadedFile?.name,
+      const common = {
         language: targetLang,
         format: subtitleFormat,
         title: title || "New Subtitle Project",
-      });
+      };
+      if (sourceType === "url" && videoId) {
+        onSuccess?.({ ...common, sourceType: "url", videoId });
+      } else if (sourceType === "file" && uploadedFile) {
+        onSuccess?.({ ...common, sourceType: "file", file: uploadedFile });
+      }
     }
   };
 
@@ -260,7 +269,7 @@ export const SubtitleGeneratorModal = ({
                 <div className="relative flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-zinc-200 hover:border-sky-400 bg-zinc-50/50 hover:bg-sky-50/20 transition-all cursor-pointer group">
                   <input
                     type="file"
-                    accept="video/*"
+                    accept=".mp4,.mov,.avi,.mkv,.webm,.m4v"
                     onChange={handleFileDrop}
                     className="absolute inset-0 opacity-0 cursor-pointer"
                   />
@@ -306,14 +315,14 @@ export const SubtitleGeneratorModal = ({
                     onChange={(e) => setTargetLang(e.target.value)}
                     className="w-full appearance-none rounded-xl border border-zinc-200 bg-white py-2.5 pl-9 pr-8 text-xs font-medium text-zinc-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 transition-all shadow-2xs cursor-pointer"
                   >
-                    <option value="Hindi (HI)">Hindi (HI) • हिंदी</option>
-                    <option value="Tamil (TA)">Tamil (TA) • தமிழ்</option>
-                    <option value="Telugu (TE)">Telugu (TE) • తెలుగు</option>
-                    <option value="Marathi (MR)">Marathi (MR) • मराठी</option>
-                    <option value="Bengali (BN)">Bengali (BN) • বাংলা</option>
-                    <option value="Kannada (KN)">Kannada (KN) • ಕನ್ನಡ</option>
-                    <option value="Gujarati (GU)">Gujarati (GU) • ગુજરાતી</option>
-                    <option value="English (EN)">English (EN) • English</option>
+                    <option value="hi-IN">Hindi (HI) • हिंदी</option>
+                    <option value="ta-IN">Tamil (TA) • தமிழ்</option>
+                    <option value="te-IN">Telugu (TE) • తెలుగు</option>
+                    <option value="mr-IN">Marathi (MR) • मराठी</option>
+                    <option value="bn-IN">Bengali (BN) • বাংলা</option>
+                    <option value="kn-IN">Kannada (KN) • ಕನ್ನಡ</option>
+                    <option value="gu-IN">Gujarati (GU) • ગુજરાતી</option>
+                    <option value="en-IN">English (EN) • English</option>
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-zinc-400" />
                 </div>
@@ -330,7 +339,11 @@ export const SubtitleGeneratorModal = ({
                   </div>
                   <select
                     value={subtitleFormat}
-                    onChange={(e) => setSubtitleFormat(e.target.value)}
+                    onChange={(e) => {
+                      if (isSubtitleFormat(e.target.value)) {
+                        setSubtitleFormat(e.target.value);
+                      }
+                    }}
                     className="w-full appearance-none rounded-xl border border-zinc-200 bg-white py-2.5 pl-9 pr-8 text-xs font-medium text-zinc-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 transition-all shadow-2xs cursor-pointer"
                   >
                     <option value="SRT">SubRip (.SRT)</option>

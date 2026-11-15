@@ -24,16 +24,18 @@ import {
 interface YouTubeDubModalProps {
   isOpen?: boolean;
   onClose?: () => void;
-  onSuccess?: (data: { videoId: string; url: string; language: string; title: string }) => void;
+  isSubmitting?: boolean;
+  onSuccess?: (data: { videoId: string; url: string; language: string; title: string }) => void | Promise<void>;
 }
 
 export const YouTubeDubModal = ({
   isOpen = true,
   onClose,
+  isSubmitting = false,
   onSuccess
 }: YouTubeDubModalProps) => {
   const [youtubeUrl, setYoutubeUrl] = useState("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-  const [targetLang, setTargetLang] = useState("Hindi (HI)");
+  const [targetLang, setTargetLang] = useState("hi-IN");
   const [title, setTitle] = useState("YouTube Video Localization");
   const [notes, setNotes] = useState("");
   const [folder, setFolder] = useState("Marketing Dubs");
@@ -98,9 +100,9 @@ export const YouTubeDubModal = ({
     setFeatures((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleCreateDub = () => {
+  const handleCreateDub = async () => {
     if (videoId && !urlError) {
-      onSuccess?.({
+      await onSuccess?.({
         videoId,
         url: youtubeUrl,
         language: targetLang,
@@ -211,15 +213,15 @@ export const YouTubeDubModal = ({
                   onChange={(e) => setTargetLang(e.target.value)}
                   className="w-full appearance-none rounded-xl border border-zinc-200 bg-white py-2.5 pl-9 pr-8 text-xs font-medium text-zinc-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 transition-all shadow-2xs cursor-pointer"
                 >
-                  <option value="Hindi (HI)">Hindi (HI) • हिंदी</option>
-                  <option value="Tamil (TA)">Tamil (TA) • தமிழ்</option>
-                  <option value="Telugu (TE)">Telugu (TE) • తెలుగు</option>
-                  <option value="Marathi (MR)">Marathi (MR) • मराठी</option>
-                  <option value="Bengali (BN)">Bengali (BN) • বাংলা</option>
-                  <option value="Kannada (KN)">Kannada (KN) • ಕನ್ನಡ</option>
-                  <option value="Gujarati (GU)">Gujarati (GU) • ગુજરાતી</option>
-                  <option value="Malayalam (ML)">Malayalam (ML) • മലയാളം</option>
-                  <option value="Punjabi (PA)">Punjabi (PA) • ਪੰਜਾਬੀ</option>
+                  <option value="hi-IN">Hindi (HI) • हिंदी</option>
+                  <option value="ta-IN">Tamil (TA) • தமிழ்</option>
+                  <option value="te-IN">Telugu (TE) • తెలుగు</option>
+                  <option value="mr-IN">Marathi (MR) • मराठी</option>
+                  <option value="bn-IN">Bengali (BN) • বাংলা</option>
+                  <option value="kn-IN">Kannada (KN) • ಕನ್ನಡ</option>
+                  <option value="gu-IN">Gujarati (GU) • ગુજરાતી</option>
+                  <option value="ml-IN">Malayalam (ML) • മലയാളം</option>
+                  <option value="pa-IN">Punjabi (PA) • ਪੰਜਾਬੀ</option>
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-zinc-400" />
               </div>
@@ -419,15 +421,19 @@ export const YouTubeDubModal = ({
 
           <button
             onClick={handleCreateDub}
-            disabled={!videoId || !!urlError}
+            disabled={!videoId || !!urlError || isSubmitting}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-md transition-all shrink-0 ${
-              videoId && !urlError
+              videoId && !urlError && !isSubmitting
                 ? "bg-zinc-900 hover:bg-zinc-800 active:scale-95 cursor-pointer"
                 : "bg-zinc-300 cursor-not-allowed opacity-70"
             }`}
           >
-            <span>Create Dub</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <span>{isSubmitting ? "Starting Dub..." : "Create Dub"}</span>
+            {isSubmitting ? (
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+            ) : (
+              <ArrowRight className="h-3.5 w-3.5" />
+            )}
           </button>
         </div>
       </div>
