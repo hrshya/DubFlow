@@ -17,6 +17,7 @@ import { FaEnvelope, FaGithub } from "react-icons/fa";
 import PageTitle from "@/components/PageTitle";
 import { SpaceBlueprint } from "@/components/SpaceBlueprint";
 import Link from "next/link";
+import Image from "next/image";
 import { VideoLinkDemo } from "@/components/landing/VideoLinkDemo";
 import { LanguageSelectDemo } from "@/components/landing/LanguageSelectDemo";
 import { CaptionAlongsideDemo } from "@/components/landing/ScriptDemo";
@@ -97,18 +98,18 @@ export default function Home() {
       />
       <main className="relative flex min-h-screen flex-col items-center justify-start overflow-hidden bg-[#ffffff] px-4 pt-24 sm:px-6 sm:pt-28">
         <div className="absolute inset-0 z-0 bg-[url('/img/bg.png')] bg-cover bg-bottom" />
+        <div className="absolute inset-0 z-0 bg-gradient-to-b from-[#06152e]/70 via-[#071a35]/40 to-transparent" />
 
         <header className="absolute inset-x-0 top-0 z-20">
           <nav className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-4 py-3 sm:px-0">
-            <Link href="/" className="flex items-center gap-2 justify-self-start">
-              <img
-                src="/logo/logo-dark.png"
-                className="h-full w-[24px] select-none"
+            <Link href="/" className="flex items-center justify-self-start">
+              <Image
+                src="/dubflow.svg"
+                width={180}
+                height={40}
+                className="h-7 w-auto select-none"
                 alt="DubFlow"
               />
-              <span className="text-lg font-bold uppercase text-white">
-                DubFlow
-              </span>
             </Link>
 
             <nav
@@ -428,15 +429,14 @@ export default function Home() {
           variants={containerVariants}
         >
           <motion.div variants={riseVariants}>
-            <Link href="/" className="flex items-center gap-2.5">
-              <img
-                src="/logo/logo-dark.png"
-                className="w-7 select-none"
+            <Link href="/" className="flex items-center">
+              <Image
+                src="/dubflow.svg"
+                width={180}
+                height={40}
+                className="h-8 w-auto select-none"
                 alt="DubFlow"
               />
-              <span className="font-bricolage text-xl font-bold uppercase text-white">
-                DubFlow
-              </span>
             </Link>
             <p className="mt-4 max-w-xs text-base leading-7 text-white/70">
               Translate and dub your videos with AI powered voices, and manage

@@ -16,10 +16,10 @@ import {
 import { 
   LayoutDashboardIcon, 
   CameraIcon, 
-  FileTextIcon, 
-  CommandIcon, 
+  FileTextIcon,
   Captions
 } from "lucide-react"
+import Image from "next/image"
 
 const data = {
   user: {
@@ -72,10 +72,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarMenuItem>
             <SidebarMenuButton
               className="data-[slot=sidebar-menu-button]:p-1.5!"
-              render={<a href="#" />}
+              render={<a href="/dashboard" />}
             >
-              <CommandIcon className="size-5!" />
-              <span className="text-base font-semibold">Acme Inc.</span>
+              <span className="flex size-8 items-center justify-center rounded-lg bg-foreground">
+                <Image
+                  src="/icon.svg"
+                  width={32}
+                  height={32}
+                  className="size-8"
+                  alt=""
+                />
+              </span>
+              <span className="text-base font-semibold tracking-tight">DubFlow</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
