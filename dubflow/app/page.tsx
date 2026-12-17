@@ -2,9 +2,12 @@
 
 import {
   useCallback,
+  Suspense,
   useState,
+  use,
   type CSSProperties,
 } from "react";
+import { io } from "next/cache";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Menu,
@@ -74,7 +77,6 @@ const SectionDivider = () => (
 export default function Home() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
 
   const handleMobileNavClick = useCallback((id: string) => {
     setMobileMenuOpen(false);
@@ -516,8 +518,8 @@ export default function Home() {
           variants={riseVariants}
         >
           <p>
-            © {new Date().getFullYear()} DubFlow. Open source under the MIT
-            License.
+            © <Suspense fallback={null}><CurrentYear /></Suspense> DubFlow. Open
+            source under the MIT License.
           </p>
           <p className="text-white/50">Built for everyone who enjoys content in their language.</p>
         </motion.div>
@@ -525,3 +527,8 @@ export default function Home() {
     </div>
   );
 };
+
+function CurrentYear() {
+  use(io());
+  return new Date().getFullYear();
+}
